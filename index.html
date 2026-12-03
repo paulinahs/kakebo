@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kakebo Calm</title>
+<style>
+:root{color-scheme:light}body{margin:0}[hidden]{display:none!important}
+/* layout: single column paper ledger: plan, add, progress, entries, reflect */
+:root{--bg:#eef2f0;--card:#fbfdfc;--ink:#1d2b3a;--muted:#5a6877;--line:#c9d5d3;--accent:#2f5d8a;--on:#fff;--bad:#a83246;--disp:'Shippori Mincho',Georgia,serif;--body:'Karla',system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121a22;--card:#19242f;--ink:#e5ecf0;--muted:#9babb9;--line:#31414f;--accent:#8fbbe6;--on:#10202e;--bad:#f093a3;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121a22;--card:#19242f;--ink:#e5ecf0;--muted:#9babb9;--line:#31414f;--accent:#8fbbe6;--on:#10202e;--bad:#f093a3;color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--body)}
+main{max-width:36rem;margin:auto;padding-block:24px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:20px}
+h1,h2{font-family:var(--disp);margin:0;line-height:1.2}h1{font-size:2rem}h2{font-size:1.25rem}
+p{margin:0}.m{color:var(--muted)}
+section{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px;display:grid;gap:12px;min-width:0}
+label{display:grid;gap:4px;font-size:.9rem;color:var(--muted)}
+input,textarea,button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:9px;min-width:0;box-sizing:border-box;width:100%}
+button{cursor:pointer;width:auto}button.p,button[aria-pressed="true"]{background:var(--accent);color:var(--on);border-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:8px}.r{display:flex;flex-wrap:wrap;gap:8px}
+.big{font:2.2rem var(--disp);font-variant-numeric:tabular-nums}.bad{color:var(--bad)}
+progress{width:100%;height:10px;accent-color:var(--accent)}
+ul{list-style:none;margin:0;padding:0}li{display:flex;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-block:6px;font-variant-numeric:tabular-nums}li span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Karla:wght@400;700&family=Shippori+Mincho:wght@600&display=swap">
+</head>
+<body>
+<main>
+<header><h1>Kakebo Calm</h1><p class="m">家計簿 · A quiet money journal, one month at a time.</p></header>
+<label>Month<input type="month" id="month"></label>
+<section><h2>Plan the month</h2><div class="g">
+<label>Income (€)<input id="income" type="number" min="0" step="0.01" inputmode="decimal"></label>
+<label>Fixed costs (€)<input id="fixed" type="number" min="0" step="0.01" inputmode="decimal"></label>
+<label>Savings goal (€)<input id="goal" type="number" min="0" step="0.01" inputmode="decimal"></label></div></section>
+<section><h2>Money left</h2><div class="big" id="left"></div><progress id="bar" max="1" aria-label="Share of budget remaining"></progress><p class="m" id="sum"></p><ul id="cats"></ul></section>
+<section><h2>Add an expense</h2><form id="f" class="r" style="display:grid">
+<div class="g"><label>Amount (€)<input id="amt" type="number" min="0.01" step="0.01" inputmode="decimal" required></label><label>Note<input id="note" maxlength="80"></label></div>
+<div class="r" id="pick" role="group" aria-label="Category"></div>
+<p id="ask" class="m" hidden>Will you still be glad you bought this next week?</p>
+<button class="p">Add expense</button></form></section>
+<section><h2>Entries</h2><ul id="list"></ul></section>
+<section><h2>Month-end reflection</h2><p id="facts"></p>
+<label>How can you improve next month?<textarea id="improve" rows="4"></textarea></label></section>
+<section><h2>Backup</h2><p class="m">Your entries are saved only in this browser. Copy a backup now and then.</p><div class="r"><button id="copy">Copy backup</button><button id="restore">Restore from the box</button></div><textarea id="box" rows="3" aria-label="Backup text"></textarea><p class="m" id="msg" role="status"></p></section>
+</main>
+<script>
+const $=id=>document.getElementById(id),C=['Needs','Wants','Culture','Unexpected'],K='kakebo-calm';
+let data={},cat='Needs',stored=true;
+try{data=JSON.parse(localStorage.getItem(K))||{}}catch(e){stored=false}
+const eur=c=>(c<0?'−':'')+'€'+(Math.abs(c)/100).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
+const cents=v=>Math.round((parseFloat(v)||0)*100);
+const d=new Date(),now=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+$('month').value=now;
+const M=()=>data[$('month').value||now]??={income:'',fixed:'',goal:'',improve:'',items:[]};
+function save(){try{localStorage.setItem(K,JSON.stringify(data))}catch(e){stored=false}if(!stored)$('msg').textContent='This browser is not saving your entries. Copy a backup before you close the page.'}
+function row(a,b){const li=document.createElement('li');for(const t of[a,b]){const s=document.createElement('span');s.textContent=t;li.append(s)}return li}
+function draw(){
+const m=M(),spent=m.items.reduce((s,i)=>s+i.c,0),budget=cents(m.income)-cents(m.fixed)-cents(m.goal),left=budget-spent;
+$('left').textContent=eur(left);$('left').className='big'+(left<0?' bad':'');
+$('bar').value=budget>0?Math.max(0,left/budget):0;
+const [y,mo]=($('month').value||now).split('-'),days=new Date(y,mo,0).getDate();
+$('sum').textContent=m.income===''?'Enter your income above to start.':`Spent ${eur(spent)} of ${eur(budget)}. The month's budget is about ${eur(Math.round(budget*7/days))} a week.`;
+$('cats').replaceChildren(...C.map(c=>row(c,eur(m.items.filter(i=>i.k===c).reduce((s,i)=>s+i.c,0)))));
+$('list').replaceChildren(...m.items.map((i,n)=>{const li=row(i.k+(i.n?' · '+i.n:''),eur(i.c)),b=document.createElement('button');b.textContent='Remove';b.onclick=()=>{m.items.splice(n,1);save();draw()};li.append(b);return li}));
+if(!m.items.length)$('list').textContent='No expenses yet. Your first one will appear here.';
+const saved=cents(m.income)-cents(m.fixed)-spent;
+$('facts').textContent=`You had ${eur(cents(m.income))}. You wanted to save ${eur(cents(m.goal))}. You spent ${eur(cents(m.fixed)+spent)}, including fixed costs. That leaves ${eur(saved)} to save so far.`;
+}
+function load(){const m=M();for(const k of['income','fixed','goal','improve'])$(k).value=m[k];draw()}
+for(const k of['income','fixed','goal','improve'])$(k).oninput=e=>{M()[k]=e.target.value;save();draw()};
+$('month').onchange=load;
+for(const c of C){const b=document.createElement('button');b.type='button';b.textContent=c;b.setAttribute('aria-pressed',c===cat);b.onclick=()=>{cat=c;for(const x of $('pick').children)x.setAttribute('aria-pressed',x===b);$('ask').hidden=c!=='Wants'};$('pick').append(b)}
+$('f').onsubmit=e=>{e.preventDefault();const c=cents($('amt').value);if(c<=0)return;M().items.push({c,k:cat,n:$('note').value.trim()});$('amt').value=$('note').value='';save();draw()};
+$('copy').onclick=()=>{const t=JSON.stringify(data);$('box').value=t;const no=()=>{$('box').select();$('msg').textContent='Select the text in the box and copy it.'};navigator.clipboard?navigator.clipboard.writeText(t).then(()=>$('msg').textContent='Backup copied',no):no()};
+let armed=false;
+$('restore').onclick=()=>{let v;try{v=JSON.parse($('box').value);if(!v||!Object.values(v).every(m=>Array.isArray(m.items)))throw 0}catch(e){$('msg').textContent='Paste a full backup into the box, then try again.';return}
+if(!armed){armed=true;$('msg').textContent='This replaces your current entries. Press restore again to confirm.';return}
+armed=false;data=v;save();load();$('msg').textContent='Backup restored'};
+load();save();
+</script>
+</body>
+</html>
